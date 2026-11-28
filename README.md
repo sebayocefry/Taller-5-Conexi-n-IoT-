@@ -19,8 +19,8 @@ Construir una solución que permita:
 |---|---|---|
 | Backend y API REST | NestJS + TypeScript | Implementado |
 | Validación de datos | Zod | Implementado |
-| Base de datos histórica | MongoDB Atlas + Mongoose | Implementado |
-| Base de datos clave-valor | Redis | Pendiente |
+| Base de datos histórica | MongoDB + Mongoose | Implementado |
+| Base de datos clave-valor | Redis | Implementado |
 | Interfaz web | React | Pendiente de integración |
 | Actualización de datos | Polling o WebSocket | Por definir |
 | Despliegue público | Por definir | Pendiente |
@@ -33,13 +33,11 @@ La arquitectura objetivo contempla el siguiente flujo:
 flowchart LR
     ESP[ESP32] -->|HTTP POST cada 10 s| API[API REST · NestJS]
     API -->|Guardar historial| M[(MongoDB)]
-    API -.->|Última medición y actividad| R[(Redis)]
+    API -->|Última medición, actividad y analíticas| R[(Redis)]
     UI[Frontend · React] -->|Consultas HTTP| API
 ```
 
-**Líneas continuas:** componentes y comunicaciones considerados en el diseño; no implican que la conexión física con el ESP32 ni el frontend estén terminados. **Línea discontinua:** integración con Redis pendiente.
-
-Actualmente, el flujo **probado** es la recepción de solicitudes HTTP, su validación y almacenamiento en MongoDB, junto con las consultas a través de Postman.
+La API integra MongoDB y Redis. La conexión con el ESP32 físico y la integración del frontend continúan pendientes.
 
 ## Datos enviados por el ESP32
 
@@ -72,9 +70,12 @@ El nivel de agua representa los valores **0 %, 25 %, 50 %, 75 % y 100 %**, respe
 | `POST` | `/sensor-data` | Recibe y almacena una medición | Implementado |
 | `GET` | `/sensor-data/latest?deviceId=esp32_1` | Obtiene la última medición del dispositivo | Implementado |
 | `GET` | `/sensor-data/history?deviceId=esp32_1` | Consulta el historial del dispositivo | Implementado |
-| `GET` | `/analytics/summary` | Resumen estadístico | Propuesto |
+| `GET` | `/sensor-data/status?deviceId=esp32_1` | Consulta el heartbeat del dispositivo | Implementado |
+| `GET` | `/analytics/summary` | Resumen estadístico | Implementado |
+| `GET` | `/analytics/promedios-hora` | Promedios por hora en UTC | Implementado |
+| `GET` | `/analytics/tendencias` | Regresión lineal de temperatura y humedad | Implementado |
 
-El historial admite los parámetros opcionales `limit` (de 1 a 100; predeterminado: 50), `from` y `to` (fechas ISO 8601 con zona horaria). Los resultados se devuelven desde el más reciente al más antiguo.
+El historial admite los parámetros opcionales `limit` (de 1 a 100, con 100 por defecto), `from` y `to` (fechas ISO 8601 con zona horaria). Los resultados se devuelven desde el más reciente al más antiguo.
 
 Para conocer los formatos de respuesta, las validaciones, los errores y los detalles de implementación, consulta la **[documentación del backend](backend/README.md)**.
 
@@ -97,15 +98,15 @@ La estructura general prevista para el proyecto es:
 El backend está organizado por módulos de NestJS:
 
 - **`sensor-data`**: controladores, servicios, DTO y esquema de MongoDB para recibir y consultar mediciones.
-- **`redis`** *(pendiente)*: almacenamiento clave-valor de la última lectura y actividad del dispositivo.
-- **`analytics`** *(pendiente)*: cálculos de promedios, estadísticas y tendencias.
+- **`redis`** almacena temporalmente la última lectura, los resultados analíticos y el heartbeat.
+- **`analytics`** calcula promedios, estadísticas y tendencias.
 - **`realtime`** *(opcional)*: comunicación mediante WebSocket, si se adopta este mecanismo.
 
 La arquitectura del sistema describe cómo se conectan ESP32, backend, bases de datos y frontend; la arquitectura del software describe la organización interna de las funcionalidades.
 
 ## Ejecutar el backend localmente
 
-**Requisitos:** Node.js, npm y acceso a una instancia de MongoDB Atlas.
+Se requiere Node.js, npm y una instancia de MongoDB. Para usar MongoDB y Redis locales, ejecuta `docker compose up -d mongodb redis` desde la raíz.
 
 1. Entrar a la carpeta del backend e instalar dependencias:
 
@@ -117,7 +118,9 @@ La arquitectura del sistema describe cómo se conectan ESP32, backend, bases de 
 2. Crear `backend/.env` con una URI de conexión válida:
 
    ```dotenv
-   MONGODB_URI=mongodb+srv://USUARIO:CONTRASENA@CLUSTER.mongodb.net/
+   MONGODB_URI=mongodb://127.0.0.1:27017
+   REDIS_HOST=127.0.0.1
+   REDIS_PORT=6379
    ```
 
 3. Iniciar el servidor en modo desarrollo:
@@ -138,8 +141,8 @@ La API estará disponible en `http://localhost:3000`. Puedes probar sus endpoint
 - [x] Registro de mediciones con `POST /sensor-data`.
 - [x] Consulta de última medición e historial, con límite y filtro de fechas.
 - [x] Pruebas de los endpoints mediante Postman.
-- [ ] Integración de Redis como segunda base de datos NoSQL.
-- [ ] Estadísticas, promedios y tendencias.
+- [x] Integración de Redis como segunda base de datos NoSQL.
+- [x] Estadísticas, promedios y tendencias.
 - [ ] Interfaz React con actualización de mediciones.
 - [ ] Pruebas de extremo a extremo con el ESP32.
 - [ ] Despliegue público y verificación de acceso externo.
@@ -149,7 +152,7 @@ La API estará disponible en `http://localhost:3000`. Puedes probar sus endpoint
 
 La evaluación contempla cinco criterios con la misma ponderación (**20 % cada uno**): backend funcionando, uso de MongoDB, uso de una segunda base de datos, frontend funcional y creatividad o funcionalidades adicionales. También se solicita presentar por separado la **arquitectura del sistema** y la **arquitectura del software**.
 
-Las ideas adicionales propuestas en el enunciado —como gráficos en tiempo real, histórico de las últimas lecturas, caché y alertas por temperatura o nivel de agua— son opciones de ampliación, no funcionalidades ya implementadas.
+Los gráficos en tiempo real y las alertas por temperatura o nivel de agua quedan como opciones de ampliación.
 
 ---
 

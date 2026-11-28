@@ -12,14 +12,7 @@ export class AnalyticsController {
 
     @Get('summary')
     async getSummary(@Query('deviceId') deviceId?: string) {
-        if (!deviceId || !deviceId.trim()) {
-            throw new BadRequestException(
-                'El deviceId es obligatorio'
-            );
-        }
-
-        return this.analyticsService.getSummary(deviceId);
-    
+        return this.analyticsService.getSummary(this.requireDeviceId(deviceId));
     }
 
 
@@ -30,22 +23,9 @@ export class AnalyticsController {
         @Query('to') to?: string,
     ) {
 
-        if (!deviceId?.trim()) {
-            throw new BadRequestException(
-                'El deviceId es obligatorio'
-            );
-        }
-
-        const fromDate = from ? new Date(from) : undefined;
-        const toDate = to ? new Date(to) : undefined;
-
-        // Validar fechas
-        if (
-            (fromDate && Number.isNaN(fromDate.getTime())) ||
-            (toDate && Number.isNaN(toDate.getTime()))
-        ) {
-            throw new BadRequestException('Fecha invalida');
-        }
+        const id = this.requireDeviceId(deviceId);
+        const fromDate = this.parseDate(from, 'Fecha invalida');
+        const toDate = this.parseDate(to, 'Fecha invalida');
 
         // Validar intervalo
         if (fromDate && toDate && fromDate > toDate) {
@@ -55,9 +35,42 @@ export class AnalyticsController {
         }
 
         return this.analyticsService.getHourly(
-            deviceId.trim(),
+            id,
             fromDate,
             toDate
         );
+    }
+
+    @Get('tendencias')
+    getTrends(@Query('deviceId') deviceId?:string, @Query('minutos') minutos = '10', @Query('hasta') hasta?: string){
+        const id = this.requireDeviceId(deviceId);
+        const ventana = typeof minutos === 'string' ? Number(minutos) : NaN;
+        if(!Number.isInteger(ventana) || ventana < 1 || ventana > 1440){
+            throw new BadRequestException(
+                'Los minutos deben estar entre 1 y 1440'
+            );
+        }
+
+        return this.analyticsService.getTrends(
+            id,
+            ventana,
+            this.parseDate(hasta, 'Fecha inválida'),
+        );
+    }
+
+    private requireDeviceId(deviceId: unknown): string {
+        if (typeof deviceId !== 'string' || !deviceId.trim()) {
+            throw new BadRequestException('El deviceId es obligatorio');
+        }
+        return deviceId.trim();
+    }
+
+    private parseDate(value: unknown, message: string): Date | undefined {
+        if (value === undefined || value === '') return undefined;
+        if (typeof value !== 'string') throw new BadRequestException(message);
+
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) throw new BadRequestException(message);
+        return date;
     }
 }

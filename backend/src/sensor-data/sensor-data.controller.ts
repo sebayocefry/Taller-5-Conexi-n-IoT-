@@ -1,4 +1,4 @@
-import { Controller, Body,Post, Get, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Body,Post, Get, Query } from '@nestjs/common';
 import { SensorDataService } from './sensor-data.service.js';
 import { createSensorDataSchema, type CreateSensorDataDto} from './dto/create--sensor-data.dto.js';
 import {getLatestSensorDataSchema, type GetLatestSensorDataDto,} from  './dto/get-latest-sensor-data.dto.js';
@@ -24,9 +24,13 @@ export class SensorDataController {
   // NUEVO: Endpoint para verificar estado de conexión (requisito de detección de inactividad)
   @Get('status')
   getStatus(
-    @Query('deviceId') deviceId: string,
+    @Query('deviceId') deviceId?: string,
   ) {
-    return this.sensorDataService.getDeviceStatus(deviceId);
+    const parsed = getLatestSensorDataSchema.shape.deviceId.safeParse(deviceId);
+    if (!parsed.success) {
+      throw new BadRequestException('El deviceId es obligatorio');
+    }
+    return this.sensorDataService.getDeviceStatus(parsed.data);
   }
 
   @Get('history')

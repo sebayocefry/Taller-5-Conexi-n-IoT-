@@ -4,7 +4,7 @@ Backend de una plataforma de monitoreo IoT desarrollada con **NestJS y TypeScrip
 
 Su objetivo es recibir mediciones enviadas por un **ESP32 cada 10 segundos**, almacenarlas en MongoDB y exponerlas mediante una API REST para su visualización y análisis desde un frontend React.
 
-**Estado actual:** recepción, validación, persistencia y consultas históricas implementadas y probadas con Postman y MongoDB Atlas. La integración con Redis, Analytics, frontend y despliegue continúa pendiente.
+El backend recibe mediciones, las persiste en MongoDB y expone últimas lecturas, historial, estado y analíticas. Redis mantiene copias temporales y el heartbeat. La integración con el frontend y el despliegue continúan pendientes.
 
 ## 1. Requisitos del taller
 
@@ -23,7 +23,7 @@ Su objetivo es recibir mediciones enviadas por un **ESP32 cada 10 segundos**, al
 | Zod | Validación de entradas | Implementado |
 | MongoDB Atlas + Mongoose | Persistencia del historial | Implementado |
 | HTTP REST | Recepción y consulta de mediciones | Implementado |
-| Redis | Última medición, estado y caché | Pendiente |
+| Redis | Última medición, estado y caché | Implementado |
 | WebSocket | Actualización push en tiempo real | Opcional |
 
 ## 3. Organización del backend
@@ -53,7 +53,7 @@ src/
     └── ...
 ```
 
-Los tres últimos módulos forman parte de la arquitectura planificada, pero sus funcionalidades todavía no están integradas.
+Los módulos `redis` y `analytics` están integrados. El módulo `realtime` se mantiene reservado para una posible integración futura.
 
 ### Responsabilidad de cada módulo
 
@@ -141,29 +141,25 @@ Este índice compuesto favorece las consultas de mediciones por dispositivo, ord
 
 ## 6. Documentación de Redis (Segunda Base de Datos NoSQL)
 
-Redis se implementó como la segunda base de datos del sistema, operando bajo el modelo **Clave-Valor en memoria (RAM)**. Su propósito es garantizar lecturas de ultra baja latencia (<1 ms) para el frontend y supervisar la actividad en tiempo real del microcontrolador ESP32.
+Redis almacena copias temporales para las consultas frecuentes y registra la actividad del ESP32. MongoDB conserva el historial de mediciones.
 
 ### 6.1. Claves Utilizadas y Políticas de Expiración (TTL)
 
 | Clave en Redis | Tipo de Dato | Política de Expiración (TTL) | Propósito y Justificación Técnica |
 |---|---|---|---|
-| `device:last:{deviceId}` | `String` (JSON serializado) | **Sin expiración (Persistente en memoria)** | Almacena la última medición recibida del sensor. Permite responder al endpoint `GET /sensor-data/latest` sin consultar el disco en MongoDB, reduciendo el consumo de recursos. |
-| `device:heartbeat:{deviceId}` | `String` (`"online"`) | **30 segundos** | Funciona como señal de vida (*Heartbeat*). El ESP32 transmite cada 10 s; si transcurren 30 s sin recibir paquetes (3 intentos fallidos), Redis elimina automáticamente la clave, detectando que el sensor está `OFFLINE`. |
+| `device:last:{deviceId}` | JSON | **60 segundos** | Copia temporal de la última medición para `GET /sensor-data/latest`. |
+| `device:heartbeat:{deviceId}` | `online` | **30 segundos** | Señal de actividad que se renueva después de guardar una nueva medición en MongoDB. |
+| `analytics:summary:{deviceId}` | JSON | **30 segundos** | Resumen del dispositivo. |
+| `analytics:promedios-hora:{deviceId}:from:{from}:to:{to}` | JSON | **60 segundos** | Promedios por hora. Las fechas omitidas usan `any`. |
+| `analytics:tendencias:{deviceId}:minutos:{minutos}:hasta:{hasta}` | JSON | **10 segundos** | Tendencias por ventana. La fecha de referencia omitida usa `now`. |
 
 ### 6.2. Estrategia de Caché y Resiliencia (Cache-Aside & Fallback)
 
-1. **Recepción (`POST /sensor-data`):**
-   - El dato se guarda obligatoriamente en **MongoDB** (persistencia histórica).
-   - Inmediatamente se actualiza `device:last:{deviceId}` y se renueva el TTL de `device:heartbeat:{deviceId}` en **Redis**.
-   - Si Redis estuviera caído o fuera de línea, la excepción se captura en un bloque `try/catch` para **no interrumpir** el almacenamiento en MongoDB.
+1. `POST /sensor-data` guarda primero en MongoDB. Después intenta actualizar en Redis la última lectura y el heartbeat con sus TTL independientes. Una actualización de caché con fecha anterior a la del valor vigente se descarta de forma atómica.
+2. `GET /sensor-data/latest` devuelve una copia válida y vigente sin extender su TTL. Cuando la copia falta, caduca, está dañada o pertenece al formato antiguo sin expiración, consulta MongoDB. Si encuentra una medición, intenta guardar la copia con TTL de 60 s. La recuperación también actualiza las claves antiguas que se consulten, sin recorrer Redis ni tocar el heartbeat.
+3. Las analíticas aplican Cache-Aside con su propio TTL. Los aciertos conservan el vencimiento original. Si Redis no responde, la API consulta MongoDB directamente.
 
-2. **Consulta rápida (`GET /sensor-data/latest`):**
-   - **Cache Hit:** Si la clave existe en Redis, se devuelve de inmediato desde la memoria RAM.
-   - **Cache Miss:** Si Redis se reinició o no tiene la clave, el backend consulta a MongoDB, devuelve el dato y repuebla Redis de forma transparente.
-
-3. **Monitoreo de estado (`GET /sensor-data/status`):**
-   - Consulta la existencia (`EXISTS`) de la clave `device:heartbeat:{deviceId}`.
-   - Retorna `{ "status": "ONLINE" }` si la clave sigue viva, o `{ "status": "OFFLINE" }` si el TTL expiró.
+La caché ofrece **consistencia eventual**. Tras una caída, Redis puede seguir devolviendo una copia anterior hasta que expire su TTL original o se registre una nueva medición con Redis disponible.
 
 
 ## 7. Documentación de la API REST
@@ -235,7 +231,7 @@ GET /sensor-data/latest?deviceId=esp32_1
 - `400 Bad Request`: falta `deviceId` o es inválido.
 - `404 Not Found`: no existen mediciones para ese dispositivo.
 
-**Nota:** actualmente la consulta obtiene la última medición desde MongoDB. La integración con Redis queda pendiente.
+Con una copia válida y vigente, la consulta responde desde Redis. MongoDB resuelve los demás casos.
 
 ### 7.3. Consultar historial de mediciones
 
@@ -314,10 +310,11 @@ Determina en tiempo real si el ESP32 está transmitiendo activamente utilizando 
 ```json
 {
   "deviceId": "esp32_1",
-  "status": "ONLINE"
+  "status": "ONLINE",
+  "checkedAt": "2026-11-27T12:05:00.000Z"
 }
 ```
-*(Si el sensor no ha enviado datos en los últimos 30 segundos, `status` cambiará automáticamente a `"OFFLINE"`).*
+`ONLINE` indica que Redis confirmó un heartbeat vigente. `OFFLINE` también puede aparecer si Redis está indisponible, por compatibilidad con el contrato actual. El backend distingue internamente ambos casos.
 
 ### 7.5. Resumen de endpoints
 
@@ -326,10 +323,14 @@ Determina en tiempo real si el ESP32 está transmitiendo activamente utilizando 
 | POST | `/sensor-data` | Implementado |
 | GET | `/sensor-data/latest` | Implementado |
 | GET | `/sensor-data/history` | Implementado |
-| GET | `/analytics/summary` | Propuesto |
+| GET | `/analytics/summary` | Implementado |
+| GET | `/analytics/promedios-hora` | Implementado |
+| GET | `/analytics/tendencias` | Implementado |
 | GET | `/sensor-data/status?deviceId=esp32_1` | Implementado |
 
 La respuesta de `history` es un **arreglo JSON**, mientras que `latest` devuelve un **objeto JSON**. Esta diferencia debe considerarse al consumir los endpoints desde React.
+
+Cada analítica requiere `deviceId`. Los promedios agrupan por hora UTC y aceptan `from` y `to` inclusivos. Tendencias acepta `minutos` (de 1 a 1440, con 10 por defecto) y la referencia opcional `hasta`. La pendiente expresa el cambio por minuto y R² describe el ajuste de la recta a las muestras observadas. Para valores constantes, R² es `null`.
 
 ## 8. Configuración y ejecución local
 
@@ -337,7 +338,7 @@ La respuesta de `history` es un **arreglo JSON**, mientras que `latest` devuelve
 
 - Node.js compatible con el proyecto.
 - npm.
-- Acceso a MongoDB Atlas.
+- Acceso a MongoDB. Docker Compose permite usar MongoDB y Redis locales.
 - Variables de entorno configuradas.
 
 ### Instalación
@@ -348,13 +349,15 @@ Desde la carpeta `backend/`:
 npm install
 ```
 
-Crear el archivo `.env` a partir del ejemplo y configurar la conexión:
+Para ejecutar MongoDB y Redis en local, usa `docker compose up -d mongodb redis` desde la raíz. Crea `backend/.env` a partir del ejemplo y configura la conexión local.
 
 ```dotenv
-MONGODB_URI=mongodb+srv://USUARIO:CONTRASENA@CLUSTER.mongodb.net/
+MONGODB_URI=mongodb://127.0.0.1:27017
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
 ```
 
-La URI anterior es ilustrativa. Deben utilizarse las credenciales y la dirección reales de Atlas.
+Si usas Atlas, configura su URI en `MONGODB_URI`.
 
 El archivo `.env` está excluido mediante `.gitignore` y **no debe subirse a GitHub**.
 
@@ -370,13 +373,17 @@ La API queda disponible en:
 http://localhost:3000
 ```
 
-### Comprobar compilación
+### Verificar el backend
 
 ```bash
 npm run build
+npx tsc -p tsconfig.json --noEmit --incremental false
+npm run lint
+npm test
+npm run test:e2e
 ```
 
-Para realizar pruebas manuales de los endpoints se utiliza Postman.
+La prueba E2E de arranque requiere un MongoDB accesible. Las pruebas HTTP de validación usan servicios simulados. Para las pruebas manuales se puede usar Postman.
 
 ## 9. Estado de implementación
 
@@ -389,8 +396,8 @@ Para realizar pruebas manuales de los endpoints se utiliza Postman.
 - [x] `GET /sensor-data/history` con límite funcionando y probado.
 - [x] Filtro del historial por fechas implementado y consulta válida probada.
 - [x] Documentación inicial de la API.
-- [ ] Integración de Redis para último dato y actividad.
-- [ ] Estadísticas y tendencias.
+- [x] Integración de Redis para último dato y actividad.
+- [x] Estadísticas y tendencias.
 - [ ] Integración de la API con React.
 - [ ] Pruebas integrales con ESP32.
 - [ ] Despliegue accesible desde Internet.
@@ -419,7 +426,7 @@ MongoDB   Redis
 Frontend React
 ```
 
-Este diagrama representa la arquitectura objetivo. Redis y la integración con React todavía están pendientes.
+El backend ya integra MongoDB y Redis. La conexión con React continúa pendiente.
 
 **Arquitectura del software**
 
@@ -430,8 +437,8 @@ Describe la organización interna del backend:
 - DTO de Zod: validación y transformación de entradas.
 - `SensorDataService`: operaciones de persistencia y consultas.
 - `SensorReadingSchema`: estructura e índices de MongoDB.
-- `RedisModule`: operaciones clave-valor pendientes.
-- `AnalyticsModule`: estadísticas pendientes.
+- `RedisModule` gestiona cachés, expiraciones y heartbeat.
+- `AnalyticsModule` calcula y almacena temporalmente las analíticas.
 - `RealtimeModule`: comunicaciones WebSocket opcionales.
 
 La documentación será ampliada a medida que se completen las siguientes etapas del proyecto.

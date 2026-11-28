@@ -18,10 +18,11 @@ import { RealtimeModule } from './realtime/realtime.module.js';
 
     MongooseModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        uri: configService.getOrThrow<string>('MONGODB_URI'),
-        dbName: 'taller5iot',
-      }),
+      useFactory: (configService: ConfigService) => {
+        const uri = configService.getOrThrow<string>('MONGODB_URI').trim();
+        if (!uri) throw new Error('MONGODB_URI debe tener un valor.');
+        return { uri, dbName: 'taller5iot' };
+      },
     }),
 
     SensorDataModule,

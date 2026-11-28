@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { SensorReading } from './schemas/sensor-reading-schema.js'
 import type { CreateSensorDataDto } from './dto/create--sensor-data.dto.js';
-import { GetHistorySensorDataDto } from './dto/get-history-sensor-data.dto.js';
+import type { GetHistorySensorDataDto } from './dto/get-history-sensor-data.dto.js';
 import type { QueryFilter } from 'mongoose';
 import { RedisService } from '../redis/redis.service.js'; //Inyecta servicio REDIS
 
@@ -30,8 +30,8 @@ export class SensorDataService {
                 this.redisService.setLatestReading(data.deviceId, savedReading),
                 this.redisService.setHeartbeat(data.deviceId, 30),
             ]);
-        } catch (error) {
-            this.logger.warn(`Error al actualizar Redis: ${error}`);
+        } catch {
+            this.logger.warn('No se pudo actualizar Redis después de guardar la medición.');
         }
         return savedReading;
     }
@@ -39,7 +39,7 @@ export class SensorDataService {
     async findLatest(deviceId: string) {
 
         // 1. LO NUEVO: Preguntar a Redis primero (lectura en RAM, ultra rápida)
-        const cached = await this.redisService.getLatestReading<SensorReading>(deviceId);
+        const cached = await this.redisService.getLatestReading(deviceId);
         if (cached) {
             return cached; // Si está en Redis, lo entregamos de inmediato
         }
@@ -61,10 +61,10 @@ export class SensorDataService {
 
     //nuevo metodo para saber estado de conexion del ESP32
     async getDeviceStatus(deviceId: string) {
-        const isOnline = await this.redisService.isDeviceOnline(deviceId);
+        const heartbeatExists = await this.redisService.isDeviceOnline(deviceId);
         return {
             deviceId,
-            status: isOnline ? 'ONLINE' : 'OFFLINE',
+            status: heartbeatExists === true ? 'ONLINE' : 'OFFLINE',
             checkedAt: new Date(),
         };
     }
