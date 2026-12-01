@@ -1,0 +1,38 @@
+.connection {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.connection__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--color-mint) 25%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-forest-deep) 76%, transparent);
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+}
+
+.connection__badge[data-status='ONLINE'] {
+  color: var(--color-connected);
+}
+
+.connection__badge[data-status='OFFLINE'] {
+  color: var(--color-disconnected);
+}
+
+.connection__dot {
+  flex: 0 0 var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}
+
+.connection__reading {
+  color: var(--color-text);
+  font-size: var(--font-size-label);
+}

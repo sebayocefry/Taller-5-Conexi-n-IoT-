@@ -1,0 +1,44 @@
+:root {
+  /* Paleta V2 · verde esmeralda */
+  --color-forest-deep: #10291e;
+  --color-forest: #24583d;
+  --color-jade: #54966a;
+  --color-mint: #a6dbaf;
+  --color-text: #eff8eb;
+  --color-surface: #193b29;
+  --color-humidity: #8ccbc0;
+  --color-warm: #e5c48d;
+  --color-connected: #81e6ac;
+  --color-disconnected: #f28b82;
+
+  --font-family-primary: 'Space Grotesk', sans-serif;
+
+  /* Escala de espaciado aprobada */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+
+  /* Tamaños tipográficos de partida para escritorio */
+  --font-size-label: 0.75rem;
+  --font-size-body: 0.9375rem;
+  --font-size-section: 1.375rem;
+  --font-size-title: 1.625rem;
+  --font-size-current: 2.125rem;
+  --font-size-temperature: 4.75rem;
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  --radius-small: 0.5rem;
+  --radius-medium: 0.75rem;
+  --radius-pill: 999px;
+
+  --transition-standard: 300ms ease;
+  --transition-fast: 200ms ease;
+  --transition-slow: 400ms ease;
+}

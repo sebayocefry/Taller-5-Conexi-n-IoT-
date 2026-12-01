@@ -1,0 +1,114 @@
+.dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.monitoring-panel,
+.analysis-panel {
+  display: grid;
+  min-width: 0;
+  padding: clamp(var(--space-6), 3vw, calc(var(--space-8) + var(--space-2)));
+}
+
+.monitoring-panel {
+  position: relative;
+  isolation: isolate;
+  grid-template-rows: auto auto 1fr auto;
+  gap: var(--space-6);
+  min-height: 22rem;
+  background:
+    radial-gradient(ellipse at 48% 43%, color-mix(in srgb, var(--color-mint) 13%, transparent), transparent 64%),
+    linear-gradient(155deg, var(--color-forest-deep) 5%, var(--color-forest) 56%, var(--color-jade) 100%);
+}
+
+.monitoring-panel__header h1 {
+  font-size: var(--font-size-title);
+}
+
+.monitoring-panel__header p {
+  margin-top: var(--space-2);
+  color: var(--color-mint);
+}
+
+.monitoring-panel__indicators {
+  display: grid;
+  align-content: center;
+  place-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  min-height: 8rem;
+}
+
+.monitoring-panel__secondary-indicators {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  justify-items: center;
+  gap: var(--space-4);
+  width: min(100%, 16rem);
+}
+
+.monitoring-panel__footer {
+  font-size: var(--font-size-label);
+}
+
+.monitoring-panel__waves {
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  width: 100%;
+  height: clamp(8rem, 32%, 16rem);
+  pointer-events: none;
+}
+
+.monitoring-panel__waves path {
+  fill: var(--color-forest-deep);
+  opacity: 0.16;
+}
+
+.analysis-panel {
+  grid-template-rows: auto 1fr;
+  gap: var(--space-8);
+  background: var(--color-forest-deep);
+}
+
+.analysis-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-mint) 18%, transparent);
+}
+
+.analysis-tabs__tab {
+  min-height: calc(var(--space-8) + var(--space-3));
+  padding: var(--space-2) var(--space-1);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-mint);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.analysis-tabs__tab[aria-selected='true'] {
+  border-bottom-color: var(--color-mint);
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.analysis-panel__content {
+  min-width: 0;
+}
+
+.analysis-panel__placeholder {
+  color: var(--color-mint);
+}
+
+@media (min-width: 64rem) {
+  .dashboard {
+    grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
+    grid-template-rows: 1fr;
+  }
+}

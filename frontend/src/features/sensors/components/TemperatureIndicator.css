@@ -1,0 +1,69 @@
+.temperature-indicator {
+  width: min(100%, 13.75rem);
+  margin: 0;
+  text-align: center;
+}
+
+.temperature-indicator__dial {
+  display: grid;
+  align-items: center;
+  aspect-ratio: 1;
+}
+
+.temperature-indicator__dial > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.temperature-indicator svg {
+  display: block;
+  width: 100%;
+  fill: none;
+  stroke-width: 7;
+}
+
+.temperature-indicator__track {
+  stroke: color-mix(in srgb, var(--color-mint) 22%, transparent);
+}
+
+.temperature-indicator__progress {
+  transition: stroke-dashoffset var(--transition-standard);
+}
+
+.temperature-indicator__reading {
+  padding-inline: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.temperature-indicator__label {
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+}
+
+.temperature-indicator__value {
+  font-size: min(var(--font-size-temperature), 4rem);
+  font-weight: var(--font-weight-regular);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+
+.temperature-indicator__unit {
+  font-size: var(--font-size-section);
+}
+
+.temperature-indicator__unavailable {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-section);
+}
+
+.temperature-indicator figcaption {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-label);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .temperature-indicator__progress {
+    transition: none;
+  }
+}

@@ -1,0 +1,204 @@
+.evolution,
+.evolution-history {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.evolution-heading {
+  margin-bottom: var(--space-4);
+}
+
+.evolution-heading h2 {
+  font-size: var(--font-size-section);
+}
+
+.evolution-heading p,
+.evolution-series h3 span,
+.evolution-series__empty {
+  color: var(--color-mint);
+}
+
+.evolution-heading p {
+  margin-top: var(--space-2);
+}
+
+.evolution-estimates {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+}
+
+.evolution-estimates__slot {
+  padding: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.evolution-estimates__slot + .evolution-estimates__slot {
+  border-inline-start: 1px solid color-mix(in srgb, var(--color-mint) 18%, transparent);
+}
+
+.evolution-estimates dt,
+.evolution-estimates__missing {
+  color: var(--color-mint);
+  font-size: var(--font-size-label);
+}
+
+.evolution-estimates__slot:first-child dt {
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.evolution-estimates dd {
+  margin: var(--space-1) 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.evolution-estimates__temperature {
+  font-size: clamp(var(--font-size-body), 2.2vw, var(--font-size-current));
+  line-height: 1.25;
+}
+
+.evolution-estimates__humidity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-humidity);
+  font-size: var(--font-size-label);
+}
+
+.evolution-estimates__humidity svg {
+  flex: 0 0 var(--space-3);
+  fill: currentColor;
+}
+
+.evolution-section--history {
+  padding-top: var(--space-8);
+  border-top: 1px solid color-mix(in srgb, var(--color-mint) 18%, transparent);
+}
+
+.evolution-series h3 {
+  margin-bottom: var(--space-2);
+  font-size: var(--font-size-body);
+}
+
+.evolution-chart {
+  min-width: 0;
+  height: clamp(11rem, 21vw, 15rem);
+}
+
+.evolution-tooltip {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-forest);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-label);
+}
+
+.water-history__plot {
+  margin-inline: 52px 28px;
+}
+
+.water-history__track {
+  display: flex;
+  min-height: var(--space-6);
+}
+
+.water-history__track > span {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border-inline-end: 1px solid var(--color-forest-deep);
+  color: var(--color-forest-deep);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+}
+
+.water-history__track > span:last-child {
+  border-inline-end: 0;
+}
+
+.water-history__times {
+  position: relative;
+  height: var(--space-4);
+  margin-top: var(--space-2);
+  color: var(--color-mint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.water-history__times span {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.water-history__times span:first-child { left: 0; }
+.water-history__times span:last-child { left: 100%; }
+
+.water-history__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-label);
+}
+
+.water-history__legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.water-history__legend span {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+
+.water-history__track [data-level='0'],
+.water-history__legend [data-level='0'] { background: var(--color-forest); }
+.water-history__track [data-level='1'],
+.water-history__legend [data-level='1'] { background: var(--color-jade); }
+.water-history__track [data-level='2'],
+.water-history__legend [data-level='2'] { background: var(--color-humidity); }
+.water-history__track [data-level='3'],
+.water-history__legend [data-level='3'] { background: var(--color-mint); }
+.water-history__track [data-level='4'],
+.water-history__legend [data-level='4'] { background: var(--color-text); }
+
+.water-history__track [data-level='0'],
+.water-history__track [data-level='unknown'] {
+  color: var(--color-text);
+}
+
+.water-history__track [data-level='unknown'],
+.water-history__legend [data-level='unknown'] {
+  background: repeating-linear-gradient(
+    135deg, var(--color-surface) 0 4px, var(--color-forest-deep) 4px 8px
+  );
+}
+
+.water-history__details {
+  color: var(--color-mint);
+  font-size: var(--font-size-label);
+}
+
+.water-history__details summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.water-history__details ul {
+  padding-inline-start: var(--space-4);
+}
+
+@media (max-width: 30rem) {
+  .evolution-estimates__slot {
+    padding-inline: var(--space-1);
+  }
+}

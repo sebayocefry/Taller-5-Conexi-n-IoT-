@@ -1,0 +1,59 @@
+.humidity-indicator {
+  width: min(100%, 7rem);
+  margin: 0;
+  text-align: center;
+}
+
+.humidity-indicator svg {
+  display: block;
+  width: 100%;
+}
+
+.humidity-indicator__background {
+  fill: var(--color-surface);
+}
+
+.humidity-indicator__outline {
+  fill: none;
+  stroke: var(--color-mint);
+  stroke-width: 2;
+}
+
+.humidity-indicator__liquid {
+  transition: transform var(--transition-standard);
+}
+
+.humidity-indicator__value,
+.humidity-indicator__unavailable {
+  fill: var(--color-text);
+  stroke: var(--color-forest-deep);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  text-anchor: middle;
+}
+
+.humidity-indicator__value {
+  font-size: var(--font-size-current);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.humidity-indicator__unit,
+.humidity-indicator figcaption {
+  font-size: var(--font-size-body);
+}
+
+.humidity-indicator__unavailable {
+  font-size: var(--font-size-label);
+}
+
+.humidity-indicator figcaption {
+  margin-top: var(--space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .humidity-indicator__liquid {
+    transition: none;
+  }
+}

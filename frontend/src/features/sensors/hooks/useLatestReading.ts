@@ -10,7 +10,7 @@ interface EstadoLectura{
 
 const INTERVALO_MS = 10_000;
 
-export function useLatesReading(deviceId: string){
+export function useLatestReading(deviceId: string){
     const [estado, setEstado] = useState<EstadoLectura|null>(null);
 
     useEffect(()=>{

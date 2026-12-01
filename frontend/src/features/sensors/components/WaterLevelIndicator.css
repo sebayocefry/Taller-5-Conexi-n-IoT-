@@ -1,0 +1,92 @@
+.water-level-indicator {
+  width: min(100%, 7rem);
+  margin: 0;
+  text-align: center;
+}
+
+.water-level-indicator svg {
+  display: block;
+  width: 100%;
+}
+
+.water-level-indicator__background {
+  fill: var(--color-surface);
+  fill-opacity: 0.55;
+}
+
+.water-level-indicator__outline {
+  fill: none;
+  stroke: var(--color-mint);
+  stroke-width: 2;
+}
+
+.water-level-indicator__reflection {
+  fill: none;
+  stroke: var(--color-text);
+  stroke-opacity: 0.3;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.water-level-indicator__liquid {
+  fill-opacity: 0.85;
+  transition: transform var(--transition-standard);
+}
+
+.water-level-indicator__mark {
+  color: var(--color-text);
+  font-size: var(--font-size-label);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.water-level-indicator__mark path {
+  stroke: currentColor;
+  stroke-opacity: 0.55;
+}
+
+.water-level-indicator__mark text {
+  fill: currentColor;
+}
+
+.water-level-indicator__mark[data-current='true'] {
+  color: var(--color-mint);
+  font-weight: var(--font-weight-semibold);
+}
+
+.water-level-indicator__mark[data-current='true'] path {
+  stroke-width: 2;
+  stroke-opacity: 1;
+}
+
+.water-level-indicator__value,
+.water-level-indicator__unavailable {
+  fill: var(--color-text);
+  stroke: var(--color-forest-deep);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  text-anchor: middle;
+}
+
+.water-level-indicator__value {
+  font-size: var(--font-size-current);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  dominant-baseline: central;
+}
+
+.water-level-indicator__unavailable {
+  font-size: var(--font-size-label);
+}
+
+.water-level-indicator figcaption {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-body);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .water-level-indicator__liquid {
+    transition: none;
+  }
+}
