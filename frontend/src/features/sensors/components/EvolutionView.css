@@ -39,6 +39,7 @@
 }
 
 .evolution-estimates dt,
+.evolution-estimates__time,
 .evolution-estimates__missing {
   color: var(--color-mint);
   font-size: var(--font-size-label);
@@ -47,6 +48,15 @@
 .evolution-estimates__slot:first-child dt {
   color: var(--color-text);
   font-weight: var(--font-weight-semibold);
+}
+
+.evolution-estimates__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .evolution-estimates dd {

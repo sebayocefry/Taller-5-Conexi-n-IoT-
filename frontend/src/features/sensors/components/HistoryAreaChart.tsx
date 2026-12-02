@@ -2,8 +2,7 @@ import { useId } from 'react'
 import {
   Area, AreaChart, CartesianGrid, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { historyDateFormat, historyTimeFormat, historyValueFormat } from '../evolution-history'
-import type { ProjectionPoint } from '../statistics-preview'
+import { historyDateFormat, historyTimeFormat, historyValueFormat, type ProjectionPoint } from '../evolution-history'
 
 const series = {
   temperature: { label: 'Temperatura', unit: '°C', color: 'var(--color-mint)', estimate: 'estimatedTemperature' },
@@ -23,7 +22,9 @@ export default function HistoryAreaChart({ metric, points, domain, ticks, syncId
   const gradientId = useId()
   const { label, unit, color, estimate } = series[metric]
   const validCount = points.filter((point) => point[metric] !== null).length
-  const hasEstimates = projectionStart !== undefined && points.some((point) => typeof point[estimate] === 'number')
+  const hasEstimates = projectionStart !== undefined
+    && points.some((point) => point.time > projectionStart && typeof point[estimate] === 'number')
+  const completeForecast = points.every((point) => point[estimate] !== null)
   const showProjection = projectionStart !== undefined && projectionStart < domain[1]
 
   return (
@@ -77,14 +78,17 @@ export default function HistoryAreaChart({ metric, points, domain, ticks, syncId
                 cursor={{ stroke: 'var(--color-mint)', strokeOpacity: 0.5 }}
                 content={({ active, label: time, payload }) => {
                   if (!active || time == null || !Number.isFinite(Number(time))) return null
-                  const entry = payload?.find((item) => typeof item.value === 'number')
-                  const value = entry?.value
-                  const nature = entry?.dataKey === estimate ? 'Estimación simulada' : 'Medición simulada'
+                  const entries = payload?.filter((item) => typeof item.value === 'number') ?? []
                   return (
                     <div className="evolution-tooltip">
                       <p>{historyDateFormat.format(Number(time))}</p>
-                      <p>{typeof value === 'number' ? `${historyValueFormat.format(value)} ${unit}` : 'Sin datos'}</p>
-                      {projectionStart !== undefined && typeof value === 'number' && <p>{nature}</p>}
+                      {entries.length === 0 && <p>Sin datos</p>}
+                      {entries.map(({ dataKey, value }) => (
+                        <p key={String(dataKey)}>
+                          {projectionStart !== undefined && (dataKey === estimate ? 'Estimación: ' : 'Medición: ')}
+                          {`${historyValueFormat.format(Number(value))} ${unit}`}
+                        </p>
+                      ))}
                     </div>
                   )
                 }}
@@ -103,7 +107,7 @@ export default function HistoryAreaChart({ metric, points, domain, ticks, syncId
               />
               {hasEstimates && (
                 <Area
-                  name="Estimación simulada"
+                  name="Estimación"
                   unit={unit}
                   type="linear"
                   dataKey={estimate}
@@ -112,7 +116,7 @@ export default function HistoryAreaChart({ metric, points, domain, ticks, syncId
                   fill="none"
                   strokeWidth={2}
                   dot={{ r: 3, strokeWidth: 0, fill: color }}
-                  connectNulls={false}
+                  connectNulls={completeForecast}
                   isAnimationActive={false}
                 />
               )}

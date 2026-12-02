@@ -142,6 +142,14 @@ describe('AnalyticsService', () => {
             totalLecturas: 3,
             temperatura: { pendiente: 2, intercepto: 20, r2: 1, tendencia: 'SUBIENDO' },
             humedad: { pendiente: 0, intercepto: 60, r2: null, tendencia: 'ESTABLE' },
+            referenciaAt: '2026-11-27T12:02:00.000Z',
+            origenAt: '2026-11-27T12:00:00.000Z',
+            estimacionEnReferencia: { temperatura: 24, humedad: 60 },
+            proyecciones: [
+                { minutos: 10, fecha: '2026-11-27T12:12:00.000Z', temperatura: 44, humedad: 60 },
+                { minutos: 20, fecha: '2026-11-27T12:22:00.000Z', temperatura: 64, humedad: 60 },
+                { minutos: 30, fecha: '2026-11-27T12:32:00.000Z', temperatura: 84, humedad: 60 },
+            ],
         });
         expect([...entries.keys()]).toEqual([
             'analytics:tendencias:esp32_1:minutos:10:hasta:now',
@@ -162,6 +170,8 @@ describe('AnalyticsService', () => {
         expect(await service.getTrends('esp32_1')).toEqual({
             deviceId: 'esp32_1', estado: 'DATOS_INSUFICIENTES', ventanaMinutos: 10,
             totalLecturas: 2, temperatura: null, humedad: null,
+            referenciaAt: '2026-11-27T12:01:00.000Z',
+            origenAt: null, estimacionEnReferencia: null, proyecciones: [],
         });
         expect(setJson).toHaveBeenCalledTimes(1);
     });
@@ -187,7 +197,50 @@ describe('AnalyticsService', () => {
             estado: 'OK',
             temperatura: { pendiente: 1, intercepto: 20, r2: 1, tendencia: 'SUBIENDO' },
             humedad: { pendiente: 0, intercepto: 55, r2: null, tendencia: 'ESTABLE' },
+            referenciaAt: '2026-11-27T12:04:30.000Z',
+            origenAt: '2026-11-27T12:02:00.000Z',
+            proyecciones: [
+                { minutos: 10, fecha: '2026-11-27T12:14:30.000Z', temperatura: 32.5, humedad: 55 },
+                { minutos: 20, fecha: '2026-11-27T12:24:30.000Z', temperatura: 42.5, humedad: 55 },
+                { minutos: 30, fecha: '2026-11-27T12:34:30.000Z', temperatura: 52.5, humedad: 55 },
+            ],
         });
+    });
+
+    it.each([
+        { start: 30, step: -1, humidity: [18, 8, null] },
+        { start: 70, step: 1, humidity: [82, 92, null] },
+    ])('omite solo la humedad fuera de rango con pendiente $step', async ({ start, step, humidity }) => {
+        trendQuery.exec.mockResolvedValueOnce(readings.map((reading, index) => ({
+            ...reading, temperatura: 25 - index, humedad: start + step * index,
+        })));
+        const result = await service.getTrends('esp32_1');
+        expect(result.temperatura).toMatchObject({ pendiente: -1, tendencia: 'BAJANDO' });
+        expect(result.proyecciones.map((point) => point.temperatura)).toEqual([13, 3, -7]);
+        expect(result.proyecciones.map((point) => point.humedad)).toEqual(humidity);
+    });
+
+    it('estima con los coeficientes originales y separa el ajuste de la última medición', async () => {
+        trendQuery.exec.mockResolvedValueOnce(readings.map((reading, index) => ({
+            ...reading,
+            temperatura: [20, 20, 20.33333][index],
+            receivedAt: new Date(Date.parse('2026-11-27T12:00:00Z') + index * 30_000),
+        })));
+        const result = await service.getTrends('esp32_1', 10, new Date(now));
+        expect(result.estimacionEnReferencia).toEqual({ temperatura: 20.28, humedad: 60 });
+        expect(result.proyecciones[0]).toMatchObject({ fecha: '2026-11-27T12:11:00.000Z', temperatura: 23.61 });
+        expect(result.proyecciones[2]).toMatchObject({ fecha: '2026-11-27T12:31:00.000Z', temperatura: 30.28 });
+    });
+
+    it('rechaza una variable no finita sin afectar la proyección de la otra', async () => {
+        trendQuery.exec.mockResolvedValueOnce(readings.map((reading, index) => ({
+            ...reading, humedad: index === 0 ? NaN : reading.humedad,
+        })));
+        expect((await service.getTrends('esp32_1')).proyecciones).toEqual([
+            { minutos: 10, fecha: '2026-11-27T12:12:00.000Z', temperatura: 44, humedad: null },
+            { minutos: 20, fecha: '2026-11-27T12:22:00.000Z', temperatura: 64, humedad: null },
+            { minutos: 30, fecha: '2026-11-27T12:32:00.000Z', temperatura: 84, humedad: null },
+        ]);
     });
 
     it('conserva los mismos valores JSON si la regresión desborda la precisión numérica', async () => {
@@ -198,6 +251,8 @@ describe('AnalyticsService', () => {
 
         const first = await service.getTrends('esp32_1');
         expect(first.temperatura).toEqual({ pendiente: null, intercepto: null, r2: null, tendencia: 'ESTABLE' });
+        expect(first.proyecciones.map(({ temperatura, humedad }) => [temperatura, humedad]))
+            .toEqual([[null, 60], [null, 60], [null, 60]]);
         expect(await service.getTrends('esp32_1')).toEqual(first);
         expect(find).toHaveBeenCalledTimes(1);
     });
@@ -210,6 +265,16 @@ describe('AnalyticsService', () => {
         await expect(service.getSummary('esp32_1')).resolves.toEqual({ deviceId: 'esp32_1', ...summary });
         await expect(service.getHourly('esp32_1')).resolves.toEqual(hourly);
         expect(setJson).toHaveBeenCalledTimes(2);
+    });
+
+    it('recalcula las entradas de tendencias guardadas antes de ampliar el contrato', async () => {
+        getJson.mockResolvedValueOnce({
+            deviceId: 'esp32_1', estado: 'OK', ventanaMinutos: 10, totalLecturas: 3,
+            temperatura: { pendiente: 2, intercepto: 20, r2: 1, tendencia: 'SUBIENDO' },
+            humedad: { pendiente: 0, intercepto: 60, r2: null, tendencia: 'ESTABLE' },
+        });
+        expect((await service.getTrends('esp32_1')).proyecciones).toHaveLength(3);
+        expect(find).toHaveBeenCalledOnce();
     });
 
     it('rechaza una ventana que queda fuera del rango representable de fechas', async () => {

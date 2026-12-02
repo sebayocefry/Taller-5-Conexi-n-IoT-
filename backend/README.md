@@ -316,7 +316,22 @@ Determina en tiempo real si el ESP32 está transmitiendo activamente utilizando 
 ```
 `ONLINE` indica que Redis confirmó un heartbeat vigente. `OFFLINE` también puede aparecer si Redis está indisponible, por compatibilidad con el contrato actual. El backend distingue internamente ambos casos.
 
-### 7.5. Resumen de endpoints
+### 7.5. Consultar tendencias y proyecciones
+
+`GET /analytics/tendencias?deviceId=esp32_1&minutos=10` consulta un intervalo inclusivo que termina en `hasta` o en el instante de consulta si se omite. `deviceId` es obligatorio, `minutos` es un entero entre 1 y 1440 que vale 10 por defecto, y `hasta` acepta una fecha ISO. Un parámetro inválido produce `400`.
+
+La regresión usa al menos tres lecturas y dos instantes distintos. El origen de la recta es la primera lectura del intervalo. Sus pendientes se expresan en °C por minuto y puntos porcentuales de humedad por minuto. Los horizontes se miden desde la última lectura usada, no desde `hasta`. El ajuste se evalúa usando los coeficientes originales y se redondea el resultado a dos decimales. Se mantienen los campos originales `deviceId`, `estado`, `ventanaMinutos`, `totalLecturas`, `temperatura` y `humedad`.
+
+| Campo nuevo | Contenido |
+|---|---|
+| `referenciaAt` | Fecha UTC de la última lectura de la ventana, o `null` si no se encontró ninguna. |
+| `origenAt` | Fecha UTC de la primera lectura usada para ajustar el modelo, o `null` con datos insuficientes. |
+| `estimacionEnReferencia` | `{ temperatura, humedad }` evaluado en `referenciaAt`, o `null` con datos insuficientes. Puede diferir de la última lectura observada. |
+| `proyecciones` | Tres objetos `{ minutos, fecha, temperatura, humedad }` en orden 10, 20 y 30, con fechas UTC. Devuelve `[]` con datos insuficientes. |
+
+Con `DATOS_INSUFICIENTES`, los campos de regresión conservan su valor `null`. Con `OK`, un ajuste inválido o un resultado no finito produce `null` solo para la variable afectada. Una humedad estimada fuera de 0–100 % también se devuelve como `null`. Este endpoint puede responder para una ventana histórica. La UI comprueba por separado el estado del dispositivo y la vigencia de las lecturas.
+
+### 7.6. Resumen de endpoints
 
 | Método | Ruta | Estado |
 |---|---|---|

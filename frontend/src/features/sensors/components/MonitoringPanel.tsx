@@ -1,25 +1,19 @@
-import { previewTemperatureScale } from '../evolution-preview'
+import { TEMPERATURE_SCALE } from '../sensor-config'
+import type { SensorReading } from '../types'
 import ConnectionIndicator, { type ConnectionStatus } from './ConnectionIndicator'
 import HumidityIndicator from './HumidityIndicator'
 import TemperatureIndicator from './TemperatureIndicator'
 import WaterLevelIndicator from './WaterLevelIndicator'
 
-interface MonitoringReading {
+interface MonitoringPanelProps {
   status: ConnectionStatus
-  lastReadingAt: string | null
-  temperature: number | null
-  humidity: number | null
-  waterLevel: number | null
+  reading: SensorReading | null
+  loading: boolean
+  readingError: boolean
+  statusError: boolean
 }
 
-const previewReading: MonitoringReading = {
-  status: 'ONLINE',
-  lastReadingAt: '2026-12-01T15:45:00.000Z',
-  temperature: 24.8,
-  humidity: 58,
-  waterLevel: 3,
-}
-export default function MonitoringPanel({ reading = previewReading }: { reading?: MonitoringReading } = {}) {
+export default function MonitoringPanel({ reading, status, loading, readingError, statusError }: MonitoringPanelProps) {
   return (
     <section className="monitoring-panel" aria-labelledby="monitoring-title">
       <header className="monitoring-panel__header">
@@ -27,13 +21,23 @@ export default function MonitoringPanel({ reading = previewReading }: { reading?
         <p>Estación ambiental</p>
       </header>
 
-      <ConnectionIndicator status={reading.status} lastReadingAt={reading.lastReadingAt} />
+      <div>
+        <ConnectionIndicator status={status} lastReadingAt={reading?.receivedAt} />
+        <div className="connection__notices" role="status">
+          {loading && <p>Cargando mediciones del ESP32…</p>}
+          {readingError && (
+            <p>{reading ? 'No se pudo actualizar la medición. Se conserva la última lectura.' : 'No se pudo consultar la última medición.'}</p>
+          )}
+          {!loading && !readingError && !reading && <p>Sin mediciones registradas para este dispositivo.</p>}
+          {statusError && <p>No se pudo consultar el estado del ESP32.</p>}
+        </div>
+      </div>
 
       <div className="monitoring-panel__indicators">
-        <TemperatureIndicator temperature={reading.temperature} {...previewTemperatureScale} />
+        <TemperatureIndicator temperature={reading?.temperatura} {...TEMPERATURE_SCALE} />
         <div className="monitoring-panel__secondary-indicators">
-          <HumidityIndicator humidity={reading.humidity} />
-          <WaterLevelIndicator level={reading.waterLevel} />
+          <HumidityIndicator humidity={reading?.humedad} />
+          <WaterLevelIndicator level={reading?.nivelAgua} />
         </div>
       </div>
 

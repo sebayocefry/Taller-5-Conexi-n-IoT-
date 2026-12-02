@@ -1,43 +1,12 @@
-import { prepareHistory, type HistoryPoint } from './evolution-history'
+import { prepareHistory, type HistoryPoint, type ProjectionPoint } from './evolution-history'
 import { previewHistory, readingIntervalMs, type EnvironmentalEstimate } from './evolution-preview'
+import { HOUR_MS as hourMs, hourStart } from './analytics-hours'
+import type { AnalyticsSummary, HourlyAverage } from './types'
 
-export interface AnalyticsSummary {
-  deviceId: string
-  totalLecturas: number
-  temperaturaPromedio: number | null
-  temperaturaMaxima: number | null
-  temperaturaMinima: number | null
-  humedadPromedio: number | null
-  humedadMaxima: number | null
-  humedadMinima: number | null
-}
-
-export interface HourlyAverage {
-  hora: string
-  totalLecturas: number
-  temperaturaPromedio: number | null
-  humedadPromedio: number | null
-}
-
-export interface HistoryPeriod {
-  start: number
-  end: number
-}
-
-export interface ProjectionPoint extends HistoryPoint {
-  estimatedTemperature?: number | null
-  estimatedHumidity?: number | null
-}
-
-export const hourMs = 3_600_000
 const minuteMs = 60_000
 const { observations } = prepareHistory(previewHistory, readingIntervalMs)
 const first = observations[0]!
 const last = observations.at(-1)!
-
-function hourStart(time: number) {
-  return Math.floor(time / hourMs) * hourMs
-}
 
 const archiveStart = hourStart(last.time) - 7 * hourMs
 const missingHour = archiveStart + 3 * hourMs
@@ -95,28 +64,6 @@ export const previewHourlyAverages: HourlyAverage[] = [...archiveByHour].map(([h
   temperaturaPromedio: simulatedStats(readings, 'temperature').average,
   humedadPromedio: simulatedStats(readings, 'humidity').average,
 }))
-
-export function prepareHourlySlots(averages: readonly HourlyAverage[], period: HistoryPeriod) {
-  if (!Number.isFinite(period.start) || !Number.isFinite(period.end) || period.start > period.end) return []
-
-  const byHour = new Map<number, HourlyAverage>()
-  for (const row of averages) {
-    const time = Date.parse(row.hora)
-    if (Number.isFinite(time) && Number.isInteger(row.totalLecturas) && row.totalLecturas > 0) {
-      byHour.set(hourStart(time), row)
-    }
-  }
-
-  const slots = []
-  for (let time = hourStart(period.start); time <= period.end; time += hourMs) {
-    slots.push({
-      time,
-      average: byHour.get(time),
-      partial: time < period.start || time + hourMs > period.end,
-    })
-  }
-  return slots
-}
 
 export function appendEstimates(
   history: readonly HistoryPoint[],

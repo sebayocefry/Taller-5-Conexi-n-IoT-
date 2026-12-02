@@ -18,6 +18,7 @@
 }
 
 .statistics-heading p,
+.statistics-notice,
 .statistics-summary__count {
   margin-top: var(--space-2);
   color: var(--color-mint);
@@ -166,6 +167,10 @@
   }
 
   .statistics-summary__table th:first-child {
-    width: 34%;
+    width: 33%;
+  }
+
+  .statistics-summary__table th:nth-child(2) {
+    width: 25%;
   }
 }

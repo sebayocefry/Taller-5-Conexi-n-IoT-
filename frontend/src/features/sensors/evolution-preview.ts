@@ -1,7 +1,8 @@
 import type { SensorReading } from './types'
+import { READING_INTERVAL_MS, TEMPERATURE_SCALE } from './sensor-config'
 
-export const readingIntervalMs = 10_000
-export const previewTemperatureScale = { min: 0, max: 50 }
+export const readingIntervalMs = READING_INTERVAL_MS
+export const previewTemperatureScale = TEMPERATURE_SCALE
 
 const previewTime = Date.parse('2026-12-01T15:45:00.000Z')
 const waterLevels = [0, 1, 2, 3, 4, 3, 2, 3]

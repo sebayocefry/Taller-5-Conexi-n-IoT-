@@ -1,3 +1,4 @@
+import { READING_INTERVAL_MS } from './sensor-config'
 import type { SensorReading } from './types'
 
 export interface HistoryPoint {
@@ -11,6 +12,11 @@ export interface WaterSegment {
   start: number
   end: number
   level: number | null
+}
+
+export interface ProjectionPoint extends HistoryPoint {
+  estimatedTemperature?: number | null
+  estimatedHumidity?: number | null
 }
 
 export const historyTimeFormat = new Intl.DateTimeFormat('es-CL', {
@@ -27,6 +33,14 @@ export const historyDateFormat = new Intl.DateTimeFormat('es-CL', {
 })
 
 export const historyValueFormat = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 2 })
+
+export function getHistoryAxis(start: number, end: number) {
+  const domain: [number, number] = start === end
+    ? [start - READING_INTERVAL_MS / 2, end + READING_INTERVAL_MS / 2]
+    : [start, end]
+  const ticks = [...new Set([domain[0], Math.round((domain[0] + domain[1]) / 2), domain[1]])]
+  return { domain, ticks }
+}
 
 export function prepareHistory(readings: readonly SensorReading[], expectedIntervalMs: number) {
   const byTime = new Map<number, HistoryPoint>()

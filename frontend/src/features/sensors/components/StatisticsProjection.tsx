@@ -1,68 +1,56 @@
 import { lazy, Suspense, useId } from 'react'
-import { historyDateFormat, prepareHistory } from '../evolution-history'
-import { readingIntervalMs, type EnvironmentalEstimate } from '../evolution-preview'
-import { appendEstimates } from '../statistics-preview'
-import type { SensorReading } from '../types'
+import { getHistoryAxis, historyDateFormat, prepareHistory } from '../evolution-history'
+import { mergeProjectionPoints, projectionMessages } from '../projection-view'
+import { HISTORY_LIMIT, READING_INTERVAL_MS } from '../sensor-config'
+import type { ProjectionState, SensorHistory } from '../types'
+import HistoryNotice from './HistoryNotice'
 
 const HistoryAreaChart = lazy(() => import('./HistoryAreaChart'))
 
-interface StatisticsProjectionProps {
-  readings: readonly SensorReading[]
-  estimates: readonly EnvironmentalEstimate[]
-}
-
-export default function StatisticsProjection({ readings, estimates }: StatisticsProjectionProps) {
+export default function StatisticsProjection({ history, projection }: {
+  history: SensorHistory
+  projection: ProjectionState
+}) {
   const syncId = useId()
-  const { points, observations } = prepareHistory(readings, readingIntervalMs)
+  const { points, observations } = prepareHistory(history.readings ?? [], READING_INTERVAL_MS)
   const first = observations[0]
   const last = observations.at(-1)
+  const forecast = projection.status === 'available' ? projection.data : null
+  const projectionStart = forecast ? Date.parse(forecast.referenciaAt) : undefined
+  const chartPoints = forecast ? mergeProjectionPoints(points, forecast) : points
+  const start = chartPoints[0]?.time ?? 0
+  const { domain, ticks } = getHistoryAxis(start, chartPoints.at(-1)?.time ?? start)
 
   return (
     <section className="statistics-section">
       <header className="statistics-heading">
         <h2>Comportamiento y proyección</h2>
-        {first && last && (
-          <p>Histórico simulado reciente · {historyDateFormat.format(first.time)} a {historyDateFormat.format(last.time)}</p>
-        )}
+        {projection.status === 'available'
+          ? <p>Referencia de la proyección · {historyDateFormat.format(Date.parse(projection.data.referenciaAt))}</p>
+          : <p role="status">{projectionMessages[projection.status]}</p>}
+        <p>Hasta las últimas {HISTORY_LIMIT} mediciones{first && last && (
+          <> · {observations.length} {observations.length === 1 ? 'recibida' : 'recibidas'} · {historyDateFormat.format(first.time)}
+            {first.time !== last.time && <> – {historyDateFormat.format(last.time)}</>}
+          </>
+        )}</p>
       </header>
-      {first && last
-        ? <ProjectionCharts points={points} estimates={estimates} start={first.time} boundary={last.time} syncId={syncId} />
-        : <p>Sin mediciones que sirvan de referencia para la proyección.</p>}
+      <HistoryNotice {...history} />
+      {forecast && (
+        <ul className="statistics-projection__legend" aria-label="Leyenda de los gráficos">
+          <li>Mediciones registradas</li>
+          <li>Estimaciones</li>
+        </ul>
+      )}
+      {chartPoints.length > 0 && (
+        <div className="statistics-projection__charts">
+          <Suspense fallback={<p>Cargando gráficos…</p>}>
+            <HistoryAreaChart metric="temperature" points={chartPoints} domain={domain} ticks={ticks} syncId={syncId}
+              projectionStart={projectionStart} />
+            <HistoryAreaChart metric="humidity" points={chartPoints} domain={domain} ticks={ticks} syncId={syncId}
+              projectionStart={projectionStart} />
+          </Suspense>
+        </div>
+      )}
     </section>
-  )
-}
-
-function ProjectionCharts({ points, estimates, start, boundary, syncId }: {
-  points: ReturnType<typeof prepareHistory>['points']
-  estimates: readonly EnvironmentalEstimate[]
-  start: number
-  boundary: number
-  syncId: string
-}) {
-  const chartPoints = appendEstimates(points, boundary, estimates)
-  const hasEstimates = chartPoints.some((point) => point.estimatedTemperature != null || point.estimatedHumidity != null)
-  const domain: [number, number] = [
-    start === boundary ? start - readingIntervalMs / 2 : start,
-    hasEstimates ? boundary + 30 * 60_000 : boundary,
-  ]
-  const ticks = hasEstimates && start !== boundary
-    ? [start, boundary, domain[1]] : [domain[0], domain[1]]
-  const visiblePoints = hasEstimates ? chartPoints : points
-
-  return (
-    <>
-      <ul className="statistics-projection__legend" aria-label="Leyenda de los gráficos">
-        <li>Mediciones simuladas</li>
-        {hasEstimates && <li>Estimaciones simuladas</li>}
-      </ul>
-      <div className="statistics-projection__charts">
-        <Suspense fallback={<p>Cargando gráficos…</p>}>
-          <HistoryAreaChart metric="temperature" points={visiblePoints} domain={domain} ticks={ticks}
-            syncId={syncId} projectionStart={boundary} />
-          <HistoryAreaChart metric="humidity" points={visiblePoints} domain={domain} ticks={ticks}
-            syncId={syncId} projectionStart={boundary} />
-        </Suspense>
-      </div>
-    </>
   )
 }

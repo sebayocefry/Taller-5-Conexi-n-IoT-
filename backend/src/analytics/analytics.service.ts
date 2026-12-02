@@ -34,14 +34,41 @@ const trendStats = z.object({
     totalLecturas: averages.totalLecturas,
 });
 
+const projectionHorizons = [10, 20, 30] as const;
+const minuteMs = 60_000;
+const estimatedValues = z.object({
+    temperatura: z.number().nullable(),
+    humedad: z.number().min(0).max(100).nullable(),
+});
+const projectionPoint = estimatedValues.extend({
+    minutos: z.literal(projectionHorizons),
+    fecha: z.iso.datetime(),
+});
+
 const analyticsCache = {
     summary: { ttl: 30, schema: summaryStats.extend({ deviceId: z.string() }) },
     'promedios-hora': { ttl: 60, schema: z.array(hourlyAverage) },
     tendencias: {
         ttl: 10,
         schema: z.discriminatedUnion('estado', [
-            trendStats.extend({ estado: z.literal('OK'), temperatura: regressionStats, humedad: regressionStats }),
-            trendStats.extend({ estado: z.literal('DATOS_INSUFICIENTES'), temperatura: z.null(), humedad: z.null() }),
+            trendStats.extend({
+                estado: z.literal('OK'),
+                temperatura: regressionStats,
+                humedad: regressionStats,
+                referenciaAt: z.iso.datetime(),
+                origenAt: z.iso.datetime(),
+                estimacionEnReferencia: estimatedValues,
+                proyecciones: z.array(projectionPoint).length(projectionHorizons.length),
+            }),
+            trendStats.extend({
+                estado: z.literal('DATOS_INSUFICIENTES'),
+                temperatura: z.null(),
+                humedad: z.null(),
+                referenciaAt: z.iso.datetime().nullable(),
+                origenAt: z.null(),
+                estimacionEnReferencia: z.null(),
+                proyecciones: z.tuple([]),
+            }),
         ]),
     },
 };
@@ -190,7 +217,17 @@ export class AnalyticsService{
         ]).exec();
     }
 
-    private calcularRegresion(puntos: number[][],tolerancia: number){
+    private calcularRegresion(
+        puntos: number[][],
+        tolerancia: number,
+        esValido: (valor: number) => boolean,
+    ) {
+        if (puntos.some(([, valor]) => !esValido(valor!))) {
+            return {
+                datos: { pendiente: null, intercepto: null, r2: null, tendencia: 'ESTABLE' },
+                estimar: () => null,
+            };
+        }
         const regresion = linearRegression(puntos)
 
         const {m,b} = regresion;
@@ -209,10 +246,16 @@ export class AnalyticsService{
         }
 
         return{
-            pendiente: roundFinite(m, 4),
-            intercepto: roundFinite(b, 2),
-            r2: r2 === null ? null : roundFinite(r2, 4),
-            tendencia
+            datos: {
+                pendiente: roundFinite(m, 4),
+                intercepto: roundFinite(b, 2),
+                r2: r2 === null ? null : roundFinite(r2, 4),
+                tendencia,
+            },
+            estimar: (minutosDesdeOrigen: number) => {
+                const valor = recta(minutosDesdeOrigen);
+                return esValido(valor) ? roundFinite(valor, 2) : null;
+            },
         };
     };
 
@@ -226,7 +269,7 @@ export class AnalyticsService{
 
     private async calculateTrends(deviceId: string, minutos: number, hasta: Date) {
         const desde = new Date(
-            hasta.getTime() - minutos * 60 * 1000
+            hasta.getTime() - minutos * minuteMs
         );
         if (Number.isNaN(desde.getTime())) {
             throw new BadRequestException('Fecha inválida');
@@ -256,37 +299,64 @@ export class AnalyticsService{
             lecturas.map(l => l.receivedAt.getTime())
         );
 
-        if (lecturas.length < 3 || tiempos.size < 2) {
+        const referencia = lecturas.at(-1)?.receivedAt;
+        if (!referencia || lecturas.length < 3 || tiempos.size < 2) {
             return {
                 deviceId,
                 estado: 'DATOS_INSUFICIENTES',
                 ventanaMinutos: minutos,
                 totalLecturas: lecturas.length,
                 temperatura: null,
-                humedad: null
+                humedad: null,
+                referenciaAt: referencia?.toISOString() ?? null,
+                origenAt: null,
+                estimacionEnReferencia: null,
+                proyecciones: [],
             };
         }
 
-        const tiempoInicial = lecturas[0]!.receivedAt.getTime();
+        const origen = lecturas[0]!.receivedAt;
+        const tiempoInicial = origen.getTime();
+        const tiempoReferencia = referencia.getTime();
+        const minutosEnReferencia = (tiempoReferencia - tiempoInicial) / minuteMs;
 
         // Preparar los puntos [x, y] para la regresión
         const temperaturas = lecturas.map(lectura => [
-            (lectura.receivedAt.getTime() - tiempoInicial) / 60000,
+            (lectura.receivedAt.getTime() - tiempoInicial) / minuteMs,
             lectura.temperatura
         ]);
 
         const humedades = lecturas.map(lectura => [
-            (lectura.receivedAt.getTime() - tiempoInicial) / 60000,
+            (lectura.receivedAt.getTime() - tiempoInicial) / minuteMs,
             lectura.humedad
         ]);
+
+        const temperatura = this.calcularRegresion(temperaturas, 0.05, Number.isFinite);
+        const humedad = this.calcularRegresion(humedades, 0.2, (valor) =>
+            Number.isFinite(valor) && valor >= 0 && valor <= 100,
+        );
+        function estimar(minutosAdicionales: number) {
+            const x = minutosEnReferencia + minutosAdicionales;
+            return { temperatura: temperatura.estimar(x), humedad: humedad.estimar(x) };
+        }
+
+        const proyecciones = projectionHorizons.map((horizonte) => {
+            const fecha = new Date(tiempoReferencia + horizonte * minuteMs);
+            if (!Number.isFinite(fecha.getTime())) throw new BadRequestException('Fecha inválida');
+            return { minutos: horizonte, fecha: fecha.toISOString(), ...estimar(horizonte) };
+        });
 
         return {
             deviceId,
             estado: 'OK',
             ventanaMinutos: minutos,
             totalLecturas: lecturas.length,
-            temperatura: this.calcularRegresion(temperaturas, 0.05),
-            humedad: this.calcularRegresion(humedades, 0.2)
+            temperatura: temperatura.datos,
+            humedad: humedad.datos,
+            referenciaAt: referencia.toISOString(),
+            origenAt: origen.toISOString(),
+            estimacionEnReferencia: estimar(0),
+            proyecciones,
         };
     }
 

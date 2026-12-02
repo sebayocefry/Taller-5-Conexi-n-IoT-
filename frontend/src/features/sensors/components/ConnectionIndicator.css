@@ -32,7 +32,12 @@
   background: currentColor;
 }
 
-.connection__reading {
+.connection__reading,
+.connection__notices {
   color: var(--color-text);
   font-size: var(--font-size-label);
+}
+
+.connection__notices p {
+  margin-top: var(--space-2);
 }

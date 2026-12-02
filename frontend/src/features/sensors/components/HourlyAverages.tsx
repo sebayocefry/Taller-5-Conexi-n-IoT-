@@ -1,10 +1,12 @@
-import { historyValueFormat } from '../evolution-history'
-import { previewTemperatureScale } from '../evolution-preview'
-import { prepareHourlySlots, type HistoryPeriod, type HourlyAverage } from '../statistics-preview'
+import { prepareHourlySlots } from '../analytics-hours'
+import { historyDateFormat, historyValueFormat } from '../evolution-history'
+import { TEMPERATURE_SCALE } from '../sensor-config'
+import type { HourlyAnalytics } from '../types'
 
 interface HourlyAveragesProps {
-  averages: readonly HourlyAverage[]
-  period: HistoryPeriod
+  result?: HourlyAnalytics
+  error: boolean
+  hasReference: boolean
 }
 
 const hourFormat = new Intl.DateTimeFormat('es-CL', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -12,17 +14,24 @@ const hourDescription = new Intl.DateTimeFormat('es-CL', {
   day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'shortOffset',
 })
 
-export default function HourlyAverages({ averages, period }: HourlyAveragesProps) {
-  const slots = prepareHourlySlots(averages, period)
-  const { min, max } = previewTemperatureScale
+export default function HourlyAverages({ result, error, hasReference }: HourlyAveragesProps) {
+  const slots = result ? prepareHourlySlots(result.averages, result.period) : []
+  const { min, max } = TEMPERATURE_SCALE
+  const waitingMessage = hasReference ? 'Cargando promedios…' : 'Se necesita una última lectura válida para definir el periodo.'
 
   return (
     <section className="statistics-section">
       <header className="statistics-heading">
         <h2>Promedios por hora</h2>
-        <p>Mediciones simuladas · Hora local</p>
+        {result ? <p>Periodo consultado · {historyDateFormat.format(result.period.start)} a {historyDateFormat.format(result.period.end)} (hora local)</p>
+          : <p>Ocho intervalos horarios · Hora local</p>}
       </header>
-      {slots.length === 0 ? <p>Sin promedios disponibles para este periodo.</p> : (
+      {error && (
+        <p className="statistics-notice" role="status">{result
+          ? 'Promedios sin actualizar. Se conserva el último periodo consultado.'
+          : 'No se pudieron consultar los promedios horarios.'}</p>
+      )}
+      {slots.length === 0 ? !error && <p className="statistics-notice" role="status">{waitingMessage}</p> : (
         <ul className="statistics-hours" tabIndex={0} aria-label="Promedios horarios">
         {slots.map(({ time, average, partial }) => {
           const temperature = average?.temperaturaPromedio
@@ -55,9 +64,9 @@ export default function HourlyAverages({ averages, period }: HourlyAveragesProps
                     </svg>
                     {hasHumidity ? `${historyValueFormat.format(humidity)} %` : '—'}
                   </p>
-                  {partial && <p className="statistics-hours__note">Hora parcial</p>}
                 </>
               )}
+              {partial && <p className="statistics-hours__note">Hora parcial</p>}
             </li>
           )
         })}

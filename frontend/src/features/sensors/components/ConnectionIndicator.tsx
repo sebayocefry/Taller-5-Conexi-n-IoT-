@@ -34,7 +34,7 @@ export default function ConnectionIndicator({ status, lastReadingAt }: Connectio
           <time dateTime={readingDate.toISOString()}>{readingDateFormat.format(readingDate)}</time>
         ) : 'No disponible'}
       </p>
-      {status === 'OFFLINE' && (
+      {status === 'OFFLINE' && validDate && (
         <p className="connection__reading">Se muestran las últimas mediciones registradas.</p>
       )}
     </div>

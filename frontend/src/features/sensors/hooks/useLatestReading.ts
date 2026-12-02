@@ -1,60 +1,66 @@
-import {useEffect, useState} from 'react';
-import {obtenerUltimaMedicion} from '../api/sensors.service';
-import type {SensorReading} from '../types'
+import { useEffect, useState } from 'react'
+import { obtenerEstadoDispositivo, obtenerHistorial, obtenerUltimaMedicion } from '../api/sensors.service'
+import { READING_INTERVAL_MS } from '../sensor-config'
+import type { DeviceStatus, SensorHistory, SensorReading } from '../types'
 
-interface EstadoLectura{
-    deviceId: string;
-    lectura: SensorReading | null;
-    error: string | null;
+interface MonitoringState {
+  deviceId: string
+  reading: SensorReading | null
+  status: DeviceStatus['status'] | 'UNKNOWN'
+  readingError: boolean
+  statusError: boolean
+  history: SensorHistory
 }
 
-const INTERVALO_MS = 10_000;
+const initialHistory: SensorHistory = { readings: null, error: false }
 
-export function useLatestReading(deviceId: string){
-    const [estado, setEstado] = useState<EstadoLectura|null>(null);
+export function useLatestReading(deviceId: string) {
+  const [state, setState] = useState<MonitoringState | null>(null)
 
-    useEffect(()=>{
-        const controller = new AbortController();
-        let timer: ReturnType<typeof setTimeout >| undefined;
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
 
-        async function actualizar() {
-            try{
-                const lectura = await obtenerUltimaMedicion(deviceId, controller.signal);
-                if(!controller.signal.aborted){
-                    setEstado({deviceId,lectura,error:null});
-                }
-            }catch{
-                if(!controller.signal.aborted){
-                    setEstado((anterior) => ({
-                        deviceId,
-                        lectura: anterior?.deviceId === deviceId
-                            ? anterior.lectura
-                            : null,
-                        error: 'No se pudo consultar el backend',
-                    }));
-                }
-            }finally{
-                if(!controller.signal.aborted){
-                    timer = setTimeout(()=>{
-                        void actualizar();
-                    }, INTERVALO_MS);
-                }
-            }
-            
+    async function refresh() {
+      const [reading, status, history] = await Promise.allSettled([
+        obtenerUltimaMedicion(deviceId, signal),
+        obtenerEstadoDispositivo(deviceId, signal),
+        obtenerHistorial(deviceId, signal),
+      ])
+      if (signal.aborted) return
+
+      setState((previous) => {
+        const sameDevice = previous?.deviceId === deviceId ? previous : null
+        return {
+          deviceId,
+          reading: reading.status === 'fulfilled' ? reading.value : sameDevice?.reading ?? null,
+          status: status.status === 'fulfilled' ? status.value.status : 'UNKNOWN',
+          readingError: reading.status === 'rejected',
+          statusError: status.status === 'rejected',
+          history: {
+            readings: history.status === 'fulfilled' ? history.value : sameDevice?.history.readings ?? null,
+            error: history.status === 'rejected',
+          },
         }
-        void actualizar();
-        return()=>{
-            controller.abort();
-            if (timer !== undefined){
-                clearTimeout(timer);
-            }
-        };
-    },[deviceId]);
+      })
+      timer = setTimeout(refresh, READING_INTERVAL_MS)
+    }
 
-    const estadoActual = estado?.deviceId === deviceId? estado:null;
-    return{
-        lectura: estadoActual?.lectura ?? null,
-        cargando: estadoActual === null,
-        error: estadoActual?.error ?? null,
-    };
+    // Let StrictMode clean up its initial effect before it starts a request.
+    let timer = setTimeout(refresh, 0)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [deviceId])
+
+  const current = state?.deviceId === deviceId ? state : null
+  return {
+    reading: current?.reading ?? null,
+    status: current?.status ?? 'UNKNOWN',
+    readingError: current?.readingError ?? false,
+    statusError: current?.statusError ?? false,
+    history: current?.history ?? initialHistory,
+    loading: current === null,
+  }
 }
